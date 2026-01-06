@@ -1,0 +1,101 @@
+name: Benchmark CI
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-benchmark:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        build_type: [Release]
+        
+    runs-on: ${{ matrix.os }}
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+      
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.10'
+        
+    - name: Install Python dependencies
+      run: |
+        python -m pip install --upgrade pip
+        pip install -r requirements.txt
+        
+    - name: Configure CMake
+      run: cmake -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+      
+    - name: Build
+      run: cmake --build build --config ${{ matrix.build_type }}
+      
+    - name: Run Quick Tests
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" == "Windows" ]; then
+          ./build/Release/benchmark_vector.exe --quick
+          ./build/Release/benchmark_string.exe --quick
+          ./build/Release/benchmark_map.exe --quick
+          ./build/Release/benchmark_mixed.exe --quick
+        else
+          ./build/benchmark_vector --quick
+          ./build/benchmark_string --quick
+          ./build/benchmark_map --quick
+          ./build/benchmark_mixed --quick
+        fi
+        
+    - name: Run Full Benchmarks
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      shell: bash
+      run: |
+        mkdir -p results/raw
+        if [ "$RUNNER_OS" == "Windows" ]; then
+          ./build/Release/benchmark_vector.exe --csv > results/raw/vector.csv
+          ./build/Release/benchmark_string.exe --csv > results/raw/string.csv
+          ./build/Release/benchmark_map.exe --csv > results/raw/map.csv
+          ./build/Release/benchmark_mixed.exe --csv > results/raw/mixed.csv
+        else
+          ./build/benchmark_vector --csv > results/raw/vector.csv
+          ./build/benchmark_string --csv > results/raw/string.csv
+          ./build/benchmark_map --csv > results/raw/map.csv
+          ./build/benchmark_mixed --csv > results/raw/mixed.csv
+        fi
+        
+    - name: Generate Report
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      run: |
+        python scripts/generate_report.py results/
+        python scripts/plot_results.py results/
+        
+    - name: Upload Benchmark Results
+      if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      uses: actions/upload-artifact@v3
+      with:
+        name: benchmark-results-${{ matrix.os }}
+        path: |
+          results/raw/*.csv
+          results/reports/*.md
+          results/plots/*.png
+          
+    - name: Comment PR with Results
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v6
+      with:
+        script: |
+          const fs = require('fs');
+          if (fs.existsSync('results/reports/benchmark_report.md')) {
+            const report = fs.readFileSync('results/reports/benchmark_report.md', 'utf8');
+            github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: `## Benchmark Results\n\n${report}`
+            });
+          }

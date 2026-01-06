@@ -1,0 +1,49 @@
+# Build directories
+build/
+Build/
+cmake-build-*/
+
+# Results (optionally commit these)
+results/raw/*.csv
+results/*.txt
+results/reports/*.md
+results/plots/*.png
+results/plots/*.svg
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Compiled files
+*.exe
+*.out
+*.o
+*.obj
+*.so
+*.dylib
+*.dll
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+*.cmake
+!CMakeLists.txt
+
+# OS files
+Thumbs.db
+.DS_Store
