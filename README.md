@@ -60,7 +60,37 @@ python scripts/generate_report.py
 python scripts/plot_results.py
 ```
 
-Results in `results/reports/` and `results/plots/`.
+## Key Findings
+
+From running these benchmarks:
+
+### Performance Trade-offs
+- **PMR is 3-4x slower** for basic operations (vector push_back, string concat)
+- **PMR offers 2-3x better determinism** (lower variance/CV in timing)
+- **Pool allocator shows best consistency** (CV as low as 5.6%)
+
+### When to Use PMR
+- Hard real-time systems where consistent timing beats average speed
+- Embedded systems that avoid heap allocation
+- Safety-critical software that needs deterministic behavior
+- Short-lived operations where you know the memory limits upfront
+
+### When to Use std::allocator
+- When you need maximum speed
+- Workloads that already have consistent timing
+- When timing isn't critical and performance matters most
+
+## Blog Post
+
+For the full analysis and all benchmark results, check out the blog post:  
+[PMR vs std::allocator: When 3x Slower is Better](https://www.sapnag.me/blog/cppdev/2025-12-26-containers-std-vs-pmr/)
+
+It covers:
+- Deep dive into performance numbers
+- Charts showing the trade-offs
+- Real code examples
+- Memory resource comparisons
+- Guidelines for choosing the right allocator
 
 ## What's Tested
 
@@ -75,6 +105,3 @@ Results in `results/reports/` and `results/plots/`.
 - `std::pmr::monotonic_buffer_resource` - no deallocation
 - `std::pmr::unsynchronized_pool_resource` - pooled allocation
 
-## License
-
-MIT
