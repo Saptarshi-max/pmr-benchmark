@@ -23,11 +23,11 @@ def create_comparison_plot(df, benchmark_name, output_dir):
     means = filtered['mean'].tolist()
     stds = filtered['stddev'].tolist()
     
-    colors = ['#ff6b6b', '#51cf66', '#74c0fc']
+    colors = plt.get_cmap('tab10').colors
     x_pos = np.arange(len(allocators))
     
     bars = ax1.bar(x_pos, means, yerr=stds, capsize=5, 
-                   color=colors[:len(allocators)], alpha=0.8)
+                   color=[colors[i % len(colors)] for i in range(len(allocators))], alpha=0.8)
     ax1.set_xlabel('Allocator Type', fontsize=12)
     ax1.set_ylabel('Mean Time (µs)', fontsize=12)
     ax1.set_title(f'{benchmark_name.replace("_", " ").title()} - Performance', 
@@ -46,7 +46,7 @@ def create_comparison_plot(df, benchmark_name, output_dir):
     # Plot 2: Coefficient of variation (determinism)
     cvs = filtered['cv_percent'].tolist()
     
-    bars2 = ax2.bar(x_pos, cvs, color=colors[:len(allocators)], alpha=0.8)
+    bars2 = ax2.bar(x_pos, cvs, color=[colors[i % len(colors)] for i in range(len(allocators))], alpha=0.8)
     ax2.set_xlabel('Allocator Type', fontsize=12)
     ax2.set_ylabel('Coefficient of Variation (%)', fontsize=12)
     ax2.set_title(f'{benchmark_name.replace("_", " ").title()} - Determinism', 
@@ -91,15 +91,16 @@ def create_percentile_plot(df, benchmark_name, output_dir):
     x = np.arange(len(metrics))
     width = 0.25
     
-    colors = ['#ff6b6b', '#51cf66', '#74c0fc']
+    colors = plt.get_cmap('tab10').colors
+    width = min(0.25, 0.8 / max(len(allocators), 1))
     
     for i, allocator in enumerate(allocators):
         row = filtered[filtered['allocator'] == allocator].iloc[0]
         values = [row['min'], row['median'], row['p95'], row['p99'], row['max']]
         
-        offset = width * (i - len(allocators)/2 + 0.5)
+        offset = width * (i - len(allocators) / 2 + 0.5)
         ax.bar(x + offset, values, width, label=allocator, 
-               color=colors[i], alpha=0.8)
+               color=colors[i % len(colors)], alpha=0.8)
     
     ax.set_xlabel('Percentile', fontsize=12)
     ax.set_ylabel('Time (µs)', fontsize=12)
@@ -127,13 +128,14 @@ def create_speedup_summary(df, output_dir):
     
     for bench in benchmarks:
         filtered = df[df['benchmark'] == bench]
-        if 'std' not in filtered['allocator'].values:
+        std_rows = filtered[filtered['allocator'].str.contains('std', case=False, na=False)]
+        pmr_rows = filtered[filtered['allocator'].str.contains('pmr', case=False, na=False)]
+
+        if std_rows.empty or pmr_rows.empty:
             continue
-        if 'pmr_monotonic' not in filtered['allocator'].values:
-            continue
-            
-        std_row = filtered[filtered['allocator'] == 'std'].iloc[0]
-        pmr_row = filtered[filtered['allocator'] == 'pmr_monotonic'].iloc[0]
+
+        std_row = std_rows.iloc[0]
+        pmr_row = pmr_rows.loc[pmr_rows['mean'].idxmin()]
         
         speedup = std_row['mean'] / pmr_row['mean']
         det_improvement = std_row['cv_percent'] / pmr_row['cv_percent']
@@ -224,6 +226,10 @@ def main():
         sys.exit(1)
     
     combined_df = pd.concat(all_dfs, ignore_index=True)
+    combined_df = combined_df.dropna(subset=['benchmark', 'allocator'])
+    combined_df['benchmark'] = combined_df['benchmark'].astype(str)
+    combined_df['allocator'] = combined_df['allocator'].astype(str)
+    combined_df = combined_df[combined_df['benchmark'].str.lower() != 'nan']
     
     # Generate plots for each benchmark
     benchmarks = combined_df['benchmark'].unique()

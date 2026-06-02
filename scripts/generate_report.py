@@ -23,15 +23,19 @@ def load_benchmark_data(results_dir):
         try:
             # Try UTF-16 first (PowerShell redirection), then UTF-8
             try:
-                df = pd.read_csv(csv_file, encoding='utf-16')
+                df = pd.read_csv(csv_file, encoding='utf-16', on_bad_lines='skip', engine='python')
             except:
-                df = pd.read_csv(csv_file, encoding='utf-8')
+                df = pd.read_csv(csv_file, encoding='utf-8', on_bad_lines='skip', engine='python')
             all_data.append(df)
         except Exception as e:
             print(f"Error reading {csv_file}: {e}")
     
     if all_data:
-        return pd.concat(all_data, ignore_index=True)
+        df = pd.concat(all_data, ignore_index=True)
+        if 'benchmark' in df.columns:
+            df = df.dropna(subset=['benchmark', 'allocator'])
+            df = df[df['benchmark'].astype(str).str.lower() != 'nan']
+        return df
     return pd.DataFrame()
 
 def format_time(microseconds):
@@ -51,6 +55,14 @@ def calculate_speedup(baseline, test):
 
 def generate_report(df, output_file):
     """Generate markdown report"""
+    if df.empty:
+        raise ValueError("No benchmark data available")
+
+    df = df.copy()
+    df = df.dropna(subset=['benchmark', 'allocator'])
+    df['benchmark'] = df['benchmark'].astype(str)
+    df['allocator'] = df['allocator'].astype(str)
+    df = df[df['benchmark'].str.lower() != 'nan']
     
     with open(output_file, 'w') as f:
         # Header

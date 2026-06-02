@@ -54,6 +54,7 @@ Statistics benchmark_sensor_collection_std(Options opts) {
         
         // Collect readings
         std::vector<SensorData> readings;
+        readings.reserve(NUM_READINGS * NUM_SENSORS);
         for (size_t i = 0; i < NUM_READINGS; ++i) {
             for (size_t s = 0; s < NUM_SENSORS; ++s) {
                 int id = static_cast<int>(s);
@@ -102,7 +103,8 @@ Statistics benchmark_sensor_collection_pmr(Options opts, size_t& peak_memory) {
     
     for (size_t iter = 0; iter < iterations; ++iter) {
         char buffer[BUFFER_SIZE];
-        std::pmr::monotonic_buffer_resource mbr(buffer, BUFFER_SIZE);
+        std::pmr::monotonic_buffer_resource mbr(
+            buffer, BUFFER_SIZE, std::pmr::null_memory_resource());
         
         timer.start();
         
@@ -115,6 +117,7 @@ Statistics benchmark_sensor_collection_pmr(Options opts, size_t& peak_memory) {
         
         // Collect readings
         std::pmr::vector<SensorData> readings(&mbr);
+        readings.reserve(NUM_READINGS * NUM_SENSORS);
         for (size_t i = 0; i < NUM_READINGS; ++i) {
             for (size_t s = 0; s < NUM_SENSORS; ++s) {
                 int id = static_cast<int>(s);
@@ -164,6 +167,7 @@ Statistics benchmark_message_queue_std(Options opts) {
         timer.start();
         
         std::vector<std::string> message_queue;
+        message_queue.reserve(NUM_MESSAGES);
         
         // Enqueue messages
         for (size_t i = 0; i < NUM_MESSAGES; ++i) {
@@ -200,11 +204,13 @@ Statistics benchmark_message_queue_pmr(Options opts, size_t& peak_memory) {
     
     for (size_t iter = 0; iter < iterations; ++iter) {
         char buffer[MSG_BUFFER_SIZE];
-        std::pmr::monotonic_buffer_resource mbr(buffer, MSG_BUFFER_SIZE);
+        std::pmr::monotonic_buffer_resource mbr(
+            buffer, MSG_BUFFER_SIZE, std::pmr::null_memory_resource());
         
         timer.start();
         
         std::pmr::vector<std::pmr::string> message_queue(&mbr);
+        message_queue.reserve(NUM_MESSAGES);
         
         // Enqueue messages
         for (size_t i = 0; i < NUM_MESSAGES; ++i) {

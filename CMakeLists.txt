@@ -5,6 +5,14 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+# Default to Release if no build type was specified (single-config generators
+# like Makefiles/Ninja ignore --config; they need CMAKE_BUILD_TYPE at
+# configure time).
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+    message(STATUS "No build type selected — defaulting to Release")
+    set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+endif()
+
 # Compiler flags for performance benchmarking
 set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=native -DNDEBUG")
 
@@ -45,12 +53,15 @@ if(Python3_FOUND)
     
     # Custom target to run all benchmarks and generate report
     add_custom_target(run_all
-        COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_SOURCE_DIR}/results/raw
-        COMMAND $<TARGET_FILE:benchmark_vector> > ${CMAKE_SOURCE_DIR}/results/raw/vector.csv
-        COMMAND $<TARGET_FILE:benchmark_string> > ${CMAKE_SOURCE_DIR}/results/raw/string.csv
-        COMMAND $<TARGET_FILE:benchmark_map> > ${CMAKE_SOURCE_DIR}/results/raw/map.csv
-        COMMAND $<TARGET_FILE:benchmark_mixed> > ${CMAKE_SOURCE_DIR}/results/raw/mixed.csv
-        COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/scripts/generate_report.py
+        COMMAND ${CMAKE_COMMAND}
+            -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+            -DRESULTS_DIR=${CMAKE_SOURCE_DIR}/results
+            -DPYTHON_EXECUTABLE=${Python3_EXECUTABLE}
+            -DVECTOR_EXE=$<TARGET_FILE:benchmark_vector>
+            -DSTRING_EXE=$<TARGET_FILE:benchmark_string>
+            -DMAP_EXE=$<TARGET_FILE:benchmark_map>
+            -DMIXED_EXE=$<TARGET_FILE:benchmark_mixed>
+            -P ${CMAKE_SOURCE_DIR}/scripts/run_all_benchmarks.cmake
         DEPENDS benchmark_vector benchmark_string benchmark_map benchmark_mixed
         WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
         COMMENT "Running all benchmarks and generating report..."

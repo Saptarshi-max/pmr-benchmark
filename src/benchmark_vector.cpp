@@ -14,7 +14,11 @@ using namespace benchmark;
 // Configuration
 constexpr size_t NUM_ITERATIONS = 100;
 constexpr size_t NUM_ELEMENTS = 1000;
-constexpr size_t BUFFER_SIZE = NUM_ELEMENTS * sizeof(int) * 4; // Extra space for growth
+// Buffer must hold both old and new allocations during vector growth (realloc
+// copies into new space before freeing old). Also needs headroom for
+// pool_resource internal metadata. 256KB is generous for 1000 ints but
+// ensures null_memory_resource upstream never triggers.
+constexpr size_t BUFFER_SIZE = 256 * 1024;
 
 // Command line options
 struct Options {
@@ -62,6 +66,35 @@ Statistics benchmark_std_vector(Options opts) {
 }
 
 /**
+ * Benchmark std::vector with reserve() — isolates push_back from reallocation
+ */
+Statistics benchmark_std_vector_reserved(Options opts) {
+    Timer timer;
+    MemoryTracker tracker;
+    
+    size_t iterations = opts.quick_mode ? 10 : NUM_ITERATIONS;
+    
+    for (size_t iter = 0; iter < iterations; ++iter) {
+        timer.start();
+        
+        std::vector<int, TrackingAllocator<int>> vec((TrackingAllocator<int>(tracker)));
+        vec.reserve(NUM_ELEMENTS);
+        
+        for (size_t i = 0; i < NUM_ELEMENTS; ++i) {
+            vec.push_back(static_cast<int>(i));
+        }
+        
+        // Prevent optimization
+        volatile int sink = vec[NUM_ELEMENTS / 2];
+        (void)sink;
+        
+        timer.stop();
+    }
+    
+    return Statistics::calculate(timer.measurements());
+}
+
+/**
  * Benchmark pmr::vector with monotonic_buffer_resource
  */
 Statistics benchmark_pmr_monotonic(Options opts, size_t& peak_memory) {
@@ -70,13 +103,16 @@ Statistics benchmark_pmr_monotonic(Options opts, size_t& peak_memory) {
     size_t iterations = opts.quick_mode ? 10 : NUM_ITERATIONS;
     
     for (size_t iter = 0; iter < iterations; ++iter) {
-        // Pre-allocate buffer
+        // Pre-allocate buffer; use null upstream so exhaustion throws
+        // instead of silently falling back to global heap.
         char buffer[BUFFER_SIZE];
-        std::pmr::monotonic_buffer_resource mbr(buffer, BUFFER_SIZE);
+        std::pmr::monotonic_buffer_resource mbr(
+            buffer, BUFFER_SIZE, std::pmr::null_memory_resource());
         
         timer.start();
         
         std::pmr::vector<int> vec(&mbr);
+        vec.reserve(NUM_ELEMENTS);
         
         for (size_t i = 0; i < NUM_ELEMENTS; ++i) {
             vec.push_back(static_cast<int>(i));
@@ -103,12 +139,14 @@ Statistics benchmark_pmr_pool(Options opts, size_t& peak_memory) {
     
     for (size_t iter = 0; iter < iterations; ++iter) {
         char buffer[BUFFER_SIZE];
-        std::pmr::monotonic_buffer_resource mbr(buffer, BUFFER_SIZE);
+        std::pmr::monotonic_buffer_resource mbr(
+            buffer, BUFFER_SIZE, std::pmr::null_memory_resource());
         std::pmr::unsynchronized_pool_resource pool(&mbr);
         
         timer.start();
         
         std::pmr::vector<int> vec(&pool);
+        vec.reserve(NUM_ELEMENTS);
         
         for (size_t i = 0; i < NUM_ELEMENTS; ++i) {
             vec.push_back(static_cast<int>(i));
